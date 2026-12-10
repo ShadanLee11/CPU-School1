@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CPU School: Kernel, Threads and CPU Scheduling</title>
+  <link rel="stylesheet" href="Style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <h1>CPU School</h1>
+  <span>Kernel, processes, threads and four CPU scheduling algorithms</span>
+</header>
+
+<main class="split">
+
+  <!-- lesson -->
+  <section class="lesson-panel" aria-label="Lesson">
+    <div class="lesson-top">
+      <nav class="lesson-nav" id="lessonNav" aria-label="Lesson pages"></nav>
+      <div class="progress">
+        <div class="track"><div class="fill" id="progressFill"></div></div>
+        <span id="progressText">Page 1 of 7</span>
+      </div>
+    </div>
+
+    <!-- basics -->
+    <article class="lesson" data-title="1. Basics">
+      <h2>What is CPU scheduling?</h2>
+      <p>A computer runs many programs at once, but one CPU core can only work on <b>one process at a time</b>. The operating system needs a rule for deciding <b>who gets the CPU next</b>. That rule is called a <b>scheduling algorithm</b>.</p>
+      <p>Processes that are ready to run wait in the <b>ready queue</b>. Whenever the CPU is free, the scheduler picks one of them.</p>
+
+      <div class="diagram">
+        <svg viewBox="0 0 650 150" role="img" aria-label="New processes enter the ready queue, the scheduler picks one for the CPU, and finished processes leave.">
+          <text x="10" y="76">new</text>
+          <text x="10" y="94" class="sm">processes</text>
+          <path class="arrow" d="M70 80 H118"/><path class="arrow" d="M112 74 L120 80 L112 86"/>
+          <rect class="bx" x="122" y="50" width="52" height="60" rx="6"/><text x="136" y="86">P3</text>
+          <rect class="bx" x="180" y="50" width="52" height="60" rx="6"/><text x="194" y="86">P2</text>
+          <rect class="bx" x="238" y="50" width="52" height="60" rx="6"/><text x="252" y="86">P1</text>
+          <text x="122" y="38" class="sm">READY QUEUE</text>
+          <text x="238" y="130" class="sm">front (next in line)</text>
+          <path class="arrow" d="M296 80 H408"/><path class="arrow" d="M402 74 L410 80 L402 86"/>
+          <text x="318" y="68" class="sm">scheduler picks</text>
+          <rect class="bx cpu" x="414" y="40" width="110" height="80" rx="8"/>
+          <text x="446" y="76">CPU</text><text x="428" y="96" class="sm">one at a time</text>
+          <path class="arrow" d="M530 80 H580"/><path class="arrow" d="M574 74 L582 80 L574 86"/>
+          <text x="588" y="85">done</text>
+        </svg>
+      </div>
+
+      <h3>The six words you need</h3>
+      <div class="tbl-wrap">
+        <table class="t">
+          <tr><th>Term</th><th>Meaning</th><th>Formula</th></tr>
+          <tr><td><b>Arrival time (AT)</b></td><td>When the process enters the ready queue</td><td>given</td></tr>
+          <tr><td><b>Burst time (BT)</b></td><td>How much CPU time it needs in total</td><td>given</td></tr>
+          <tr><td><b>Completion time (CT)</b></td><td>The clock time when it finishes</td><td>read from the Gantt chart</td></tr>
+          <tr><td><b>Turnaround time (TAT)</b></td><td>Total time from arrival to finish</td><td><code>CT − AT</code></td></tr>
+          <tr><td><b>Waiting time (WT)</b></td><td>Time spent waiting in the queue, not running</td><td><code>TAT − BT</code></td></tr>
+          <tr><td><b>Response time (RT)</b></td><td>Time from arrival until it first gets the CPU</td><td><code>first CPU time − AT</code></td></tr>
+        </table>
+      </div>
+
+      <h3>Gantt chart</h3>
+      <p>A Gantt chart is a timeline of who used the CPU and when. This one says: P1 ran from 0 to 3, then P2 ran from 3 to 5.</p>
+      <div class="sg" aria-label="Gantt chart: P1 from 0 to 3, P2 from 3 to 5">
+        <div style="--w:3; --c:hsl(8 72% 64%)" data-end="3">P1</div>
+        <div style="--w:2; --c:hsl(55 72% 64%)" data-end="5">P2</div>
+      </div>
+
+      <h3>Two families of algorithms</h3>
+      <ul>
+        <li><b>Non-preemptive:</b> once a process gets the CPU, it keeps it until it finishes. FCFS is like this.</li>
+        <li><b>Preemptive:</b> the OS can take the CPU away from a running process. Round Robin is like this.</li>
+      </ul>
+
+      <div class="box tip">
+        <h4>How to use this site</h4>
+        <p>Read on the left. Press <b>Try it Yourself »</b> in any lesson and the simulator on the right loads that example and runs it live. You can also change the numbers in the simulator yourself. The bar at the top shows how far you are.</p>
+      </div>
+      <button class="tryit" data-load="fcfs:sample">Try it Yourself »</button>
+
+      <div class="pager"><span></span><button class="next" data-go="next">Next: FCFS »</button></div>
+    </article>
+
+    <!-- fcfs -->
+    <article class="lesson" data-title="2. FCFS" hidden>
+      <h2>First Come, First Served (FCFS)</h2>
+      <p>FCFS works like a line at a store. <b>Whoever arrives first is served first</b>, and nobody can cut in. The ready queue is a simple FIFO (first in, first out) list.</p>
+      <h3>The rules</h3>
+      <ol>
+        <li>Processes join the back of the queue in the order they arrive.</li>
+        <li>When the CPU is free, the process at the <b>front</b> of the queue gets it.</li>
+        <li>It runs until it <b>finishes</b>. It is never interrupted (non-preemptive).</li>
+      </ol>
+
+      <h3>Example</h3>
+      <div class="tbl-wrap">
+        <table class="t">
+          <tr><th>Process</th><th class="num">Arrival (AT)</th><th class="num">Burst (BT)</th></tr>
+          <tr><td>P1</td><td class="num">0</td><td class="num">5</td></tr>
+          <tr><td>P2</td><td class="num">1</td><td class="num">3</td></tr>
+          <tr><td>P3</td><td class="num">2</td><td class="num">8</td></tr>
+          <tr><td>P4</td><td class="num">3</td><td class="num">2</td></tr>
+        </table>
+      </div>
+      <p>P1 arrives first and starts at once. P2, P3 and P4 arrive while P1 is running, so they line up behind it. The Gantt chart:</p>
+      <div class="sg" aria-label="FCFS Gantt chart: P1 0 to 5, P2 5 to 8, P3 8 to 16, P4 16 to 18">
+        <div style="--w:5; --c:hsl(8 72% 64%)" data-end="5">P1</div>
+        <div style="--w:3; --c:hsl(55 72% 64%)" data-end="8">P2</div>
+        <div style="--w:8; --c:hsl(102 72% 64%)" data-end="16">P3</div>
+        <div style="--w:2; --c:hsl(149 72% 64%)" data-end="18">P4</div>
+      </div>
+
+      <p>Now fill in the table using <code>TAT = CT − AT</code> and <code>WT = TAT − BT</code>.</p>
+      <div class="tbl-wrap">
+        <table class="t">
+          <tr><th>Process</th><th class="num">AT</th><th class="num">BT</th><th class="num">CT</th><th class="num">TAT</th><th class="num">WT</th><th class="num">RT</th></tr>
+          <tr><td>P1</td><td class="num">0</td><td class="num">5</td><td class="num">5</td><td class="num">5 − 0 = 5</td><td class="num">5 − 5 = 0</td><td class="num">0</td></tr>
+          <tr><td>P2</td><td class="num">1</td><td class="num">3</td><td class="num">8</td><td class="num">8 − 1 = 7</td><td class="num">7 − 3 = 4</td><td class="num">4</td></tr>
+          <tr><td>P3</td><td class="num">2</td><td class="num">8</td><td class="num">16</td><td class="num">16 − 2 = 14</td><td class="num">14 − 8 = 6</td><td class="num">6</td></tr>
+          <tr><td>P4</td><td class="num">3</td><td class="num">2</td><td class="num">18</td><td class="num">18 − 3 = 15</td><td class="num">15 − 2 = 13</td><td class="num">13</td></tr>
+          <tr class="total"><td>Average</td><td></td><td></td><td></td><td class="num">41 ÷ 4 = 10.25</td><td class="num">23 ÷ 4 = 5.75</td><td class="num">5.75</td></tr>
+        </table>
+      </div>
+      <p>In FCFS the response time equals the waiting time, because a process never gets the CPU back after it first starts.</p>
+      <button class="tryit" data-load="fcfs:sample">Try it Yourself »</button>
+
+      <h3>The convoy effect</h3>
+      <p>P4 only needs 2 units, but it waited 13 because it was stuck behind P3, a long process. When one long process holds the CPU, many short ones pile up behind it, like a slow truck on a one-lane road. This is called the <b>convoy effect</b>.</p>
+      <div class="box warn">
+        <p>Try this: P1 needs 20 units and arrives first. P2 and P3 only need 2 units each, but they wait 19 and 20 units.</p>
+      </div>
+      <button class="tryit alt" data-load="fcfs:convoy">Try the convoy example »</button>
+      <button class="tryit alt" data-load="fcfs:idle">Try an idle gap »</button>
+
+      <h3>Good and bad</h3>
+      <div class="tbl-wrap">
+        <table class="t">
+          <tr><th>Good</th><th>Bad</th></tr>
+          <tr><td>Very simple to understand and code</td><td>Convoy effect: short jobs wait behind long ones</td></tr>
+          <tr><td>Fair in order of arrival, no process is skipped</td><td>Average waiting time can be high</td></tr>
+          <tr><td>Few context switches</td><td>Poor for interactive programs, response can be slow</td></tr>
+        </table>
+      </div>
+
+      <div class="practice">
+        <h3>Your Turn</h3>
+        <p>Use FCFS on these processes. <b>On paper first</b>, find the average waiting time.</p>
+        <div class="tbl-wrap">
+          <table class="t">
+            <tr><th>Process</th><th class="num">AT</th><th class="num">BT</th></tr>
+            <tr><td>P1</td><td class="num">0</td><td class="num">3</td></tr>
+            <tr><td>P2</td><td class="num">1</td><td class="num">5</td></tr>
+            <tr><td>P3</td><td class="num">2</td><td class="num">2</td></tr>
+            <tr><td>P4</td><td class="num">3</td><td class="num">4</td></tr>
+          </table>
+        </div>
+        <div class="answer-row">
+          <label for="ans-fcfs">Average waiting time</label>
+          <input type="number" id="ans-fcfs" step="0.01" placeholder="e.g. 4.25">
+          <button class="tryit" onclick="checkAnswer('fcfs', 3.75)">Check</button>
+        </div>
+        <p class="feedback" id="fb-fcfs" aria-live="polite"></p>
+        <details>
+          <summary>Show the steps</summary>
+          <p>FCFS runs them in arrival order: P1 from 0 to 3, P2 from 3 to 8, P3 from 8 to 10, P4 from 10 to 14.</p>
+          <p>CT = 3, 8, 10, 14. TAT = CT − AT = 3, 7, 8, 11. WT = TAT − BT = 0, 2, 6, 7.</p>
+          <p>Average WT = (0 + 2 + 6 + 7) ÷ 4 = <b>3.75</b>.</p>
+        </details>
+        <button class="tryit alt" data-load="fcfs:practiceFcfs">Check it in the simulator »</button>
+      </div>
+
+      <div class="pager"><button data-go="prev">« Basics</button><button class="next" data-go="next">Next: Round Robin »</button></div>
+    </article>
+
+    <!-- round robin -->
+    <article class="lesson" data-title="3. Round Robin" hidden>
+      <h2>Round Robin (RR)</h2>
+      <p>Round Robin fixes the convoy problem by giving every process a <b>turn</b>. Each process may run for at most one <b>time quantum</b> (a fixed slice of time, for example 2 units). If it is not finished when the quantum ends, the OS takes the CPU away and sends it to the <b>back of the queue</b>.</p>
+      <h3>The rules</h3>
+      <ol>
+        <li>Pick the process at the front of the ready queue.</li>
+        <li>Let it run for <code>min(quantum, remaining time)</code>.</li>
+        <li>If it finished, it leaves. If not, it goes to the <b>back</b> of the queue.</li>
+        <li>Repeat until every process is done.</li>
+      </ol>
+      <div class="box">
+        <h4>One tie-breaking rule</h4>
+        <p>If a new process arrives at the same moment another one's quantum ends, the <b>new process joins the queue first</b>, then the preempted one goes behind it. This simulator and the Java code both use this rule.</p>
+      </div>
+
+      <h3>Example (quantum = 2)</h3>
+      <p>Same four processes as before: P1 (AT 0, BT 5), P2 (AT 1, BT 3), P3 (AT 2, BT 8), P4 (AT 3, BT 2).</p>
+      <div class="sg" aria-label="Round Robin Gantt chart with quantum 2">
+        <div style="--w:2; --c:hsl(8 72% 64%)" data-end="2">P1</div>
+        <div style="--w:2; --c:hsl(55 72% 64%)" data-end="4">P2</div>
+        <div style="--w:2; --c:hsl(102 72% 64%)" data-end="6">P3</div>
+        <div style="--w:2; --c:hsl(8 72% 64%)" data-end="8">P1</div>
+        <div style="--w:2; --c:hsl(149 72% 64%)" data-end="10">P4</div>
+        <div style="--w:1; --c:hsl(55 72% 64%)" data-end="11">P2</div>
+        <div style="--w:2; --c:hsl(102 72% 64%)" data-end="13">P3</div>
+        <div style="--w:1; --c:hsl(8 72% 64%)" data-end="14">P1</div>
+        <div style="--w:2; --c:hsl(102 72% 64%)" data-end="16">P3</div>
+        <div style="--w:2; --c:hsl(102 72% 64%)" data-end="18">P3</div>
+      </div>
+
+      <p>This is what the ready queue looked like after each slice. The front of the queue is on the left.</p>
+      <div class="tbl-wrap">
+        <table class="t">
+          <tr><th class="num">Time</th><th>Ran</th><th>What happened</th><th>Queue after</th></tr>
+          <tr><td class="num">0 – 2</td><td>P1</td><td>P1 has 3 left, P2 and P3 arrived meanwhile</td><td>P2, P3, P1</td></tr>
+          <tr><td class="num">2 – 4</td><td>P2</td><td>P2 has 1 left, P4 arrived at 3</td><td>P3, P1, P4, P2</td></tr>
+          <tr><td class="num">4 – 6</td><td>P3</td><td>P3 has 6 left</td><td>P1, P4, P2, P3</td></tr>
+          <tr><td class="num">6 – 8</td><td>P1</td><td>P1 has 1 left</td><td>P4, P2, P3, P1</td></tr>
+          <tr><td class="num">8 – 10</td><td>P4</td><td>P4 finishes</td><td>P2, P3, P1</td></tr>
+          <tr><td class="num">10 – 11</td><td>P2</td><td>P2 only needed 1, finishes early</td><td>P3, P1</td></tr>
+          <tr><td class="num">11 – 13</td><td>P3</td><td>P3 has 4 left</td><td>P1, P3</td></tr>
+          <tr><td class="num">13 – 14</td><td>P1</td><td>P1 finishes</td><td>P3</td></tr>
+          <tr><td class="num">14 – 16</td><td>P3</td><td>P3 has 2 left, it is alone, so it goes right back in</td><td>P3</td></tr>
+          <tr><td class="num">16 – 18</td><td>P3</td><td>P3 finishes</td><td>empty</td></tr>
+        </table>
+      </div>
+
+      <div class="tbl-wrap">
+        <table class="t">
+          <tr><th>Process</th><th class="num">AT</th><th class="num">BT</th><th class="num">CT</th><th class="num">TAT</th><th class="num">WT</th><th class="num">RT</th></tr>
+          <tr><td>P1</td><td class="num">0</td><td class="num">5</td><td class="num">14</td><td class="num">14</td><td class="num">9</td><td class="num">0</td></tr>
+          <tr><td>P2</td><td class="num">1</td><td class="num">3</td><td class="num">11</td><td class="num">10</td><td class="num">7</td><td class="num">1</td></tr>
+          <tr><td>P3</td><td class="num">2</td><td class="num">8</td><td class="num">18</td><td class="num">16</td><td class="num">8</td><td class="num">2</td></tr>
+          <tr><td>P4</td><td class="num">3</td><td class="num">2</td><td class="num">10</td><td class="num">7</td><td class="num">5</td><td class="num">5</td></tr>
+          <tr class="total"><td>Average</td><td></td><td></td><td></td><td class="num">11.75</td><td class="num">7.25</td><td class="num">2.00</td></tr>
+        </table>
+      </div>
+      <button class="tryit" data-load="rr:sample:2">Try it Yourself »</button>
+
+      <h3>Choosing the quantum</h3>
+      <ul>
+        <li><b>Too big:</b> nobody gets interrupted, so Round Robin turns into FCFS.</li>
+        <li><b>Too small:</b> the CPU keeps switching between processes. Every switch costs time, so a lot of effort goes into switching and not into real work.</li>
+        <li><b>Just right:</b> most processes finish within one or two quanta, and everyone gets a turn quickly.</li>
+      </ul>
+      <p>Compare the same processes with different quantum values. Watch the <b>context switches</b> number in the results.</p>
+      <button class="tryit alt" data-load="rr:sample:1">Quantum 1 »</button>
+      <button class="tryit alt" data-load="rr:sample:2">Quantum 2 »</button>
+      <button class="tryit alt" data-load="rr:sample:4">Quantum 4 »</button>
+      <button class="tryit alt" data-load="rr:sample:20">Quantum 20 »</button>
+
+      <div class="practice">
+        <h3>Your Turn</h3>
+        <p>Use Round Robin with <b>quantum = 2</b> on these processes. Draw the queue on paper, then find the average waiting time (round to 2 decimals).</p>
+        <div class="tbl-wrap">
+          <table class="t">
+            <tr><th>Process</th><th class="num">AT</th><th class="num">BT</th></tr>
+            <tr><td>P1</td><td class="num">0</td><td class="num">4</td></tr>
+            <tr><td>P2</td><td class="num">1</td><td class="num">3</td></tr>
+            <tr><td>P3</td><td class="num">2</td><td class="num">2</td></tr>
+          </table>
+        </div>
+        <div class="answer-row">
+          <label for="ans-rr">Average waiting time</label>
+          <input type="number" id="ans-rr" step="0.01" placeholder="e.g. 4.00">
+          <button class="tryit" onclick="checkAnswer('rr', 3.67)">Check</button>
+        </div>
+        <p class="feedback" id="fb-rr" aria-live="polite"></p>
+        <details>
+          <summary>Show the steps</summary>
+          <p>Queue at the start: P1. P1 runs 0–2 (2 left). P2 and P3 arrived meanwhile, so the queue is P2, P3, P1.</p>
+          <p>P2 runs 2–4 (1 left), queue: P3, P1, P2. P3 runs 4–6 and finishes. P1 runs 6–8 and finishes. P2 runs 8–9 and finishes.</p>
+          <p>CT: P1 = 8, P2 = 9, P3 = 6. TAT = CT − AT: 8, 8, 4. WT = TAT − BT: 4, 5, 2.</p>
+          <p>Average WT = (4 + 5 + 2) ÷ 3 = <b>3.67</b>.</p>
+        </details>
+        <button class="tryit alt" data-load="rr:practiceRr:2">Check it in the simulator »</button>
+      </div>
+
+      <div class="pager"><button data-go="prev">« FCFS</button><button class="next" data-go="next">Next: Compare »</button></div>
+    </article>
+
+    <!-- compare -->
+    <article class="lesson" data-title="4. Compare" hidden>
+      <h2>FCFS vs Round Robin</h2>
+      <div class="tbl-wrap">
+        <table class="t">
+          <tr><th></th><th>FCFS</th><th>Round Robin</th></tr>
+          <tr><td><b>Picks next</b></td><td>The one that arrived first</td><td>The front of the queue, each gets a turn</td></tr>
+          <tr><td><b>Preemptive?</b></td><td>No</td><td>Yes, when the quantum ends</td></tr>
+          <tr><td><b>Needs a quantum?</b></td><td>No</td><td>Yes, and the choice matters</td></tr>
+          <tr><td><b>Context switches</b></td><td>Few</td><td>Many</td></tr>
+          <tr><td><b>Convoy effect</b></td><td>Yes</td><td>No, short jobs finish quickly</td></tr>
+          <tr><td><b>Good for</b></td><td>Simple batch jobs</td><td>Time-sharing, interactive systems</td></tr>
+        </table>
+      </div>
+
+      <h3>Which one wins?</h3>
+      <p>It depends on what you measure. Here are the results for our example processes:</p>
+      <div class="tbl-wrap">
+        <table class="t">
+          <tr><th></th><th class="num">Avg waiting</th><th class="num">Avg turnaround</th><th class="num">Avg response</th></tr>
+          <tr><td>FCFS</td><td class="num">5.75</td><td class="num">10.25</td><td class="num">5.75</td></tr>
+          <tr><td>Round Robin (q = 2)</td><td class="num">7.25</td><td class="num">11.75</td><td class="num">2.00</td></tr>
+        </table>
+      </div>
+      <div class="box tip">
+        <p>Round Robin is <b>not</b> faster overall here. Its average waiting time is actually worse, because processes keep getting interrupted and have to wait for their next turn. What Round Robin gives you is a much better <b>response time</b>: every process gets the CPU within a few units of arriving. That is why it suits systems where users are waiting for something to react.</p>
+      </div>
+      <p>Run both on the same processes and compare the results yourself:</p>
+      <button class="tryit" data-load="fcfs:sample">Run FCFS »</button>
+      <button class="tryit" data-load="rr:sample:2">Run Round Robin »</button>
+
+      <div class="pager"><button data-go="prev">« Round Robin</button><button class="next" data-go="next">Next: Quiz »</button></div>
+    </article>
+
+    <!-- quiz -->
+    <article class="lesson" data-title="5. Quiz" hidden>
+      <h2>Test yourself</h2>
+      <p>Five quick questions. <span id="score">Score: 0 / 5</span></p>
+      <div id="quiz"></div>
+      <div class="pager"><button data-go="prev">« Compare</button><button class="next" data-go="next">Next: Java code »</button></div>
+    </article>
+
+    <!-- java -->
+    <article class="lesson" data-title="6. Java code" hidden>
+      <h2>The Java code</h2>
+      <p>This site runs the algorithms in JavaScript so they can animate in the browser. The same steps are written in Java in two files next to this page: <code>FCFS.java</code> and <code>RoundRobin.java</code>.</p>
+      <h3>Run it</h3>
+      <pre class="code">javac FCFS.java
+java FCFS
+
+javac RoundRobin.java
+java RoundRobin</pre>
+      <p>Both programs ask for the number of processes, then the arrival and burst time of each one. Round Robin also asks for the quantum.</p>
+
+      <h3>FCFS: the core loop</h3>
+      <p>Each process has a number <code>i</code>. <code>order[]</code> holds the process numbers sorted by arrival time.</p>
+      <pre class="code"><span class="c">// serve in arrival order</span>
+int time = 0;
+for (int k = 0; k &lt; n; k++) {
+    int i = order[k];
+
+    if (time &lt; arrival[i]) {           <span class="c">// idle until it arrives</span>
+        time = arrival[i];
+    }
+    start[i] = time;
+
+    time = time + burst[i];
+    completion[i] = time;
+
+    turnaround[i] = completion[i] - arrival[i];
+    waiting[i] = turnaround[i] - burst[i];
+    response[i] = start[i] - arrival[i];
+}</pre>
+
+      <h3>Round Robin: the core loop</h3>
+      <p>The ready queue is an array. <code>head</code> is the front and <code>tail</code> is where the next process joins.</p>
+      <pre class="code"><span class="c">// idle case left out</span>
+while (done &lt; n) {
+    int cur = queue[head];             <span class="c">// front of the queue</span>
+    head++;
+    if (start[cur] == -1) start[cur] = time;
+
+    int run = quantum;                 <span class="c">// one quantum or less</span>
+    if (remaining[cur] &lt; run) run = remaining[cur];
+    time = time + run;
+    remaining[cur] = remaining[cur] - run;
+
+    <span class="c">// arrivals join first</span>
+    while (next &lt; n &amp;&amp; arrival[order[next]] &lt;= time) {
+        queue[tail] = order[next];
+        tail++;
+        next++;
+    }
+
+    if (remaining[cur] &gt; 0) {          <span class="c">// back of the queue</span>
+        queue[tail] = cur;
+        tail++;
+    } else {                           <span class="c">// done</span>
+        completion[cur] = time;
+        done++;
+    }
+}</pre>
+      <div class="box tip">
+        <p>Notice the one real difference: FCFS runs <code>burst[i]</code> in one go, while Round Robin runs <code>min(quantum, remaining)</code> and uses a queue to take turns.</p>
+      </div>
+
+      <div class="pager"><button data-go="prev">« Quiz</button><button class="next" data-go="next">Next: Summary »</button></div>
+    </article>
+
+    <!-- summary -->
+    <article class="lesson" data-title="7. Summary" hidden>
+      <h2>Summary</h2>
+      <h3>Formulas</h3>
+      <div class="box">
+        <p><code>TAT = CT − AT</code> &nbsp; turnaround time = completion − arrival<br>
+        <code>WT = TAT − BT</code> &nbsp; waiting time = turnaround − burst<br>
+        <code>RT = first CPU time − AT</code> &nbsp; response time</p>
+      </div>
+
+      <h3>The two algorithms</h3>
+      <div class="tbl-wrap">
+        <table class="t">
+          <tr><th></th><th>FCFS</th><th>Round Robin</th></tr>
+          <tr><td><b>Idea</b></td><td>First to arrive, first to run</td><td>Everyone gets a short turn</td></tr>
+          <tr><td><b>Preemptive</b></td><td>No</td><td>Yes</td></tr>
+          <tr><td><b>Weakness</b></td><td>Convoy effect</td><td>Many context switches, bad quantum hurts</td></tr>
+          <tr><td><b>Strength</b></td><td>Simple, few switches</td><td>Good response time, fair</td></tr>
+        </table>
+      </div>
+
+      <h3>Remember</h3>
+      <ul>
+        <li>A <b>large quantum</b> makes Round Robin behave like FCFS.</li>
+        <li>A <b>tiny quantum</b> wastes time on context switches.</li>
+        <li>Round Robin does not always lower the average waiting time. It improves <b>response time</b>.</li>
+        <li>A new arrival joins the queue <b>before</b> the process that was just preempted.</li>
+      </ul>
+      <button class="tryit" data-load="fcfs:sample">Run FCFS once more »</button>
+      <button class="tryit" data-load="rr:sample:2">Run Round Robin once more »</button>
+
+      <div class="pager"><button data-go="prev">« Java code</button><span></span></div>
+    </article>
+  </section>
+
+  <!-- simulator -->
+  <section class="sim-panel" aria-label="Simulator">
+    <div class="sim">
+      <div class="row" style="justify-content:space-between;align-items:center"><h2>Live simulator</h2><button class="mini" id="closeSim" aria-label="Close simulator" onclick="if(window.stopTimer){stopTimer();}document.querySelector('.split').classList.remove('sim-open');">Close</button></div>
+
+      <div class="card">
+        <div class="row" style="margin-bottom:10px">
+          <label for="algoSel">Algorithm</label>
+          <select id="algoSel">
+            <option value="fcfs">1. FCFS</option>
+            <option value="sjf">2. Shortest Job First (SJF)</option>
+            <option value="priority">3. Priority</option>
+            <option value="rr">4. Round Robin</option>
+          </select>
+          <span id="quantumWrap" hidden>
+            <label for="quantumInp">Quantum</label>
+            <input type="number" id="quantumInp" min="1" max="20" value="2">
+          </span>
+        </div>
+        <table class="procs">
+          <thead><tr><th>Process</th><th>Arrival</th><th>Burst</th><th>Priority*</th><th>Threads</th><th></th></tr></thead>
+          <tbody id="procBody"></tbody>
+        </table>
+        <div class="row" style="margin-top:8px">
+          <button class="mini" id="addProc">+ Add process</button>
+          <span class="muted" id="inputMsg"></span>
+        </div>
+      </div>
+
+      <p class="cap">*Priority: 1 is highest. SJF and Priority are non-preemptive. SJF selects the shortest available burst.</p>
+      <p class="hint" id="hint"></p>
+
+      <div class="card">
+        <h3>Kernel control center</h3>
+        <div class="row kernel-status"><span id="modeIndicator" class="mode user">USER MODE</span><button class="mini" id="modeToggle">Switch to Kernel Mode</button></div>
+        <div class="row kernel-actions">
+          <button class="mini" id="sysCreate">Create process</button><button class="mini" id="sysTerminate">Terminate selected</button>
+          <button class="mini" id="sysThread">Create thread</button><button class="mini" id="sysJoin">Join thread</button>
+          <button class="mini" id="sysIO">I/O request</button><button class="mini" id="sysYield">Yield CPU</button>
+        </div>
+        <p class="cap">System calls are simulated and recorded in the kernel log. Select a process row before using a process/thread call.</p>
+        <div id="kernelLog" class="kernel-log" aria-live="polite">[kernel] System initialized. Scheduler ready.</div>
+      </div>
+
+      <div class="card">
+        <h3>Process control blocks (PCB) and thread control blocks (TCB)</h3>
+        <div class="results-wrap" id="pcbView"></div>
+        <div class="results-wrap" id="threadView"></div>
+        <p class="cap">Threads in one process share its code, data and open resources; each thread has its own ID, state, registers and stack. The CPU scheduling trace remains process-level in this simplified simulator.</p>
+      </div>
+
+      <div class="controls">
+        <button id="btnBack" title="Go back one time unit">Back</button>
+        <button id="btnPlay" class="primary">Play</button>
+        <button id="btnStep" title="Go forward one time unit">Step</button>
+        <button id="btnEnd">Finish</button>
+        <button id="btnReset">Reset</button>
+        <label class="spd">Speed <input type="range" id="speed" min="1" max="5" value="3" aria-label="Playback speed"></label>
+      </div>
+
+      <p class="muted kbd">Keyboard: Space plays or pauses, the left and right arrows step.</p>
+
+      <div class="card live">
+        <div>
+          <h3>Clock</h3>
+          <div class="clock" id="clock">t = 0</div>
+        </div>
+        <div>
+          <h3>CPU</h3>
+          <div class="cpu-line" id="cpuBox"></div>
+          <h3 style="margin-top:12px">Ready queue</h3>
+          <div class="queue" id="queueBox"></div>
+          <div class="queue-ends"><span>front (next to run)</span><span>back</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Kernel event / scheduling explanation</h3><div id="eventLog" class="kernel-log">Waiting for simulation events.</div>
+      </div>
+
+      <div class="card">
+        <h3>Gantt chart</h3>
+        <div class="gantt-wrap" id="ganttWrap"><div id="gantt"></div></div>
+      </div>
+
+      <div class="card" id="resultsCard">
+        <h3>Results</h3>
+        <div id="results"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="Scheduler.js"></script>
+<script src="App.js"></script>
+</body>
+</html>
